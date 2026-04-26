@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Field Mapping</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #fff; color: #333; }
+
+  .header {
+    padding: 20px 24px 12px;
+    border-bottom: 1px solid #e0e0e0;
+  }
+  h2 { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+  .subtitle { color: #666; font-size: 13px; }
+
+  .layout { display: flex; height: calc(100vh - 80px); }
+
+  /* Left: doc preview */
+  .doc-panel {
+    flex: 1; border-right: 1px solid #e0e0e0;
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  .doc-toolbar {
+    padding: 10px 16px; background: #f5f5f5;
+    border-bottom: 1px solid #e0e0e0;
+    font-size: 13px; color: #555;
+  }
+  .doc-content {
+    flex: 1; overflow-y: auto; padding: 20px 24px;
+    font-size: 13px; line-height: 1.8; white-space: pre-wrap;
+    font-family: 'Georgia', serif;
+    user-select: text;
+  }
+  .doc-content .placeholder {
+    background: #fff3cd; border: 1px solid #ffc107;
+    border-radius: 3px; padding: 1px 4px; cursor: pointer;
+    font-family: monospace; font-size: 12px;
+    transition: background 0.15s;
+  }
+  .doc-content .placeholder:hover { background: #ffe082; }
+  .doc-content .placeholder.mapped { background: #c8e6c9; border-color: #4caf50; }
+  .doc-content .placeholder.selected { background: #bbdefb; border-color: #2196f3; outline: 2px solid #2196f3; }
+
+  /* Right: mappings panel */
+  .map-panel {
+    width: 320px; display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  .map-toolbar {
+    padding: 10px 16px; background: #f5f5f5;
+    border-bottom: 1px solid #e0e0e0;
+    font-size: 13px; font-weight: 600; color: #555;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .fields-badge { background: #2196f3; color: #fff; border-radius: 10px; padding: 2px 8px; font-size: 12px; }
+
+  .map-list { flex: 1; overflow-y: auto; padding: 12px; }
+  .map-item {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 10px; border-radius: 6px; margin-bottom: 6px;
+    background: #f9f9f9; border: 1px solid #e0e0e0;
+  }
+  .map-item .placeholder-tag {
+    font-family: monospace; font-size: 11px; font-weight: 700;
+    background: #fff3cd; border: 1px solid #ffc107;
+    border-radius: 3px; padding: 2px 6px; white-space: nowrap;
+    flex-shrink: 0; max-width: 120px; overflow: hidden; text-overflow: ellipsis;
+  }
+  .map-item .placeholder-tag.mapped { background: #c8e6c9; border-color: #4caf50; }
+  .map-item select {
+    flex: 1; font-size: 12px; padding: 4px 6px;
+    border: 1px solid #d0d0d0; border-radius: 4px; background: #fff;
+    min-width: 0;
+  }
+  .map-item .del-btn {
+    background: none; border: none; cursor: pointer; color: #bbb;
+    font-size: 16px; padding: 2px 4px; flex-shrink: 0;
+  }
+  .map-item .del-btn:hover { color: #e53935; }
+
+  /* Selected placeholder assignment */
+  .assign-panel {
+    border-top: 1px solid #e0e0e0; padding: 14px 16px;
+    background: #f0f7ff;
+  }
+  .assign-panel h4 { font-size: 13px; font-weight: 700; margin-bottom: 8px; color: #1565c0; }
+  .assign-panel select {
+    width: 100%; padding: 8px 10px; border: 1px solid #d0d0d0;
+    border-radius: 4px; font-size: 13px; margin-bottom: 8px; background: #fff;
+  }
+  .assign-panel .btn { width: 100%; }
+  .assign-panel .selected-ph { font-family: monospace; font-size: 12px; background: #fff3cd; padding: 4px 8px; border-radius: 3px; margin-bottom: 8px; word-break: break-all; }
+
+  /* Bottom bar */
+  .bottom-bar {
+    padding: 14px 20px; border-top: 1px solid #e0e0e0;
+    display: flex; justify-content: flex-end; gap: 10px;
+    background: #fff;
+  }
+  .btn { padding: 9px 22px; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; border: none; }
+  .btn-primary { background: #2196f3; color: #fff; }
+  .btn-primary:hover { background: #1976d2; }
+  .btn-secondary { background: #f5f5f5; color: #333; border: 1px solid #d0d0d0; }
+  .btn-secondary:hover { background: #e0e0e0; }
+
+  .loading { text-align: center; padding: 40px; color: #999; }
+  .no-ph { text-align: center; padding: 20px; color: #999; font-size: 13px; }
+
+  /* Info banner */
+  .info { background: #e3f2fd; border-left: 4px solid #2196f3; padding: 10px 14px; font-size: 13px; color: #1565c0; margin-bottom: 14px; border-radius: 0 4px 4px 0; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h2>Which text should be replaced?</h2>
+  <p class="subtitle">Click a highlighted placeholder in the document, then choose which Kommo field to replace it with when you generate a doc.</p>
+</div>
+
+<div class="layout">
+  <!-- Doc preview -->
+  <div class="doc-panel">
+    <div class="doc-toolbar">
+      <span id="docName">Loading document...</span>
+    </div>
+    <div class="doc-content" id="docContent">
+      <div class="loading">Loading document content...</div>
+    </div>
+  </div>
+
+  <!-- Mappings sidebar -->
+  <div class="map-panel">
+    <div class="map-toolbar">
+      <span>Fields in use: <span id="fieldsCount" class="fields-badge">0</span></span>
+    </div>
+    <div class="map-list" id="mapList">
+      <div class="no-ph">Click a placeholder in the document to start mapping</div>
+    </div>
+
+    <!-- Assign panel (shows when placeholder selected) -->
+    <div class="assign-panel" id="assignPanel" style="display:none;">
+      <h4>Assign field to:</h4>
+      <div class="selected-ph" id="selectedPh"></div>
+      <select id="fieldSelect">
+        <option value="">Loading Kommo fields...</option>
+      </select>
+      <button class="btn btn-primary" id="btnAssign">Assign</button>
+    </div>
+  </div>
+</div>
+
+<div class="bottom-bar">
+  <button class="btn btn-secondary" onclick="window.close()">Cancel</button>
+  <button class="btn btn-primary" id="btnSave">Save</button>
+</div>
+
+<script>
+var APPS_SCRIPT_URL = '';
+var SCRIPT_SECRET = '';
+var KOMMO_SUBDOMAIN = 'mainmrsharponline';
+
+var state = {
+  templateId: '',
+  mappings: {}, // { placeholder: fieldKey }
+  selectedPh: null,
+  kommoFields: [],
+  placeholders: []
+};
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+window.addEventListener('load', function() {
+  var urlParams = new URLSearchParams(window.location.search);
+  state.templateId = urlParams.get('template_id') || '';
+  try { state.mappings = JSON.parse(urlParams.get('mappings') || '{}'); } catch(e) {}
+
+  getWidgetSettings(function(settings) {
+    APPS_SCRIPT_URL = settings.apps_script_url || '';
+    SCRIPT_SECRET = settings.script_secret || '';
+
+    Promise.all([
+      loadDocContent(),
+      loadKommoFields()
+    ]);
+  });
+});
+
+function getWidgetSettings(cb) {
+  try {
+    if (window.parent && window.parent.DOCGEN_SETTINGS) {
+      return cb(window.parent.DOCGEN_SETTINGS);
+    }
+  } catch(e) {}
+  fetch('https://' + KOMMO_SUBDOMAIN + '.kommo.com/api/v4/account?with=widgets')
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      var widgets = data && data._embedded && data._embedded.widgets;
+      var widget = widgets && widgets.find(function(w) { return w.code === 'docgen'; });
+      cb((widget && widget.settings) || {});
+    })
+    .catch(function() { cb({}); });
+}
+
+// ─── Load doc content ─────────────────────────────────────────────────────────
+function loadDocContent() {
+  if (!state.templateId) {
+    document.getElementById('docContent').innerHTML = '<div class="loading">No template selected</div>';
+    return;
+  }
+
+  return callScript({ action: 'getDocContent', docId: state.templateId })
+    .then(function(data) {
+      if (data.error) throw new Error(data.error);
+      document.getElementById('docName').textContent = data.docName;
+      state.placeholders = data.placeholders || [];
+      renderDocContent(data.text, state.placeholders);
+    })
+    .catch(function(err) {
+      document.getElementById('docContent').innerHTML = '<div class="loading" style="color:#e53935;">Failed to load: ' + err.message + '</div>';
+    });
+}
+
+function renderDocContent(text, placeholders) {
+  var container = document.getElementById('docContent');
+
+  if (!placeholders.length) {
+    container.innerHTML = '<div class="info">No placeholders found. Add text like <strong>{{client_name}}</strong> or <strong>[LeadID]</strong> to your template doc, then reload.</div><pre style="white-space:pre-wrap;font-family:Georgia,serif;font-size:13px;line-height:1.8;">' + escHtml(text) + '</pre>';
+    return;
+  }
+
+  // Build HTML with clickable placeholders
+  var html = '';
+  var lastIdx = 0;
+
+  // Sort by index
+  var sorted = placeholders.slice().sort(function(a, b) { return a.index - b.index; });
+
+  sorted.forEach(function(ph) {
+    // Text before placeholder
+    html += escHtml(text.substring(lastIdx, ph.index));
+    // Placeholder span
+    var isMapped = !!state.mappings[ph.text];
+    html += '<span class="placeholder' + (isMapped ? ' mapped' : '') + '" data-ph="' + escHtml(ph.text) + '">' + escHtml(ph.text) + '</span>';
+    lastIdx = ph.index + ph.text.length;
+  });
+  html += escHtml(text.substring(lastIdx));
+
+  container.innerHTML = '<pre style="white-space:pre-wrap;font-family:Georgia,serif;font-size:13px;line-height:1.8;">' + html + '</pre>';
+
+  // Click handlers
+  container.querySelectorAll('.placeholder').forEach(function(el) {
+    el.addEventListener('click', function() {
+      container.querySelectorAll('.placeholder').forEach(function(e) { e.classList.remove('selected'); });
+      el.classList.add('selected');
+      selectPlaceholder(el.dataset.ph);
+    });
+  });
+
+  updateMapList();
+}
+
+// ─── Placeholder selection ────────────────────────────────────────────────────
+function selectPlaceholder(ph) {
+  state.selectedPh = ph;
+  document.getElementById('selectedPh').textContent = ph;
+  document.getElementById('assignPanel').style.display = '';
+
+  // Pre-select current mapping
+  var sel = document.getElementById('fieldSelect');
+  var current = state.mappings[ph] || '';
+  if (sel.querySelector('option[value="' + current + '"]')) {
+    sel.value = current;
+  }
+}
+
+document.getElementById('btnAssign').addEventListener('click', function() {
+  var ph = state.selectedPh;
+  var fieldKey = document.getElementById('fieldSelect').value;
+  if (!ph) return;
+
+  if (fieldKey) {
+    state.mappings[ph] = fieldKey;
+  } else {
+    delete state.mappings[ph];
+  }
+
+  // Update UI
+  var container = document.getElementById('docContent');
+  container.querySelectorAll('.placeholder').forEach(function(el) {
+    if (el.dataset.ph === ph) {
+      el.classList.toggle('mapped', !!fieldKey);
+      el.classList.remove('selected');
+    }
+  });
+  state.selectedPh = null;
+  document.getElementById('assignPanel').style.display = 'none';
+  updateMapList();
+});
+
+// ─── Map list ─────────────────────────────────────────────────────────────────
+function updateMapList() {
+  var list = document.getElementById('mapList');
+  var count = Object.keys(state.mappings).length;
+  document.getElementById('fieldsCount').textContent = count;
+
+  // Show all placeholders found in doc
+  var allPhs = state.placeholders.map(function(p) { return p.text; });
+  // Deduplicate
+  allPhs = allPhs.filter(function(v, i, a) { return a.indexOf(v) === i; });
+
+  if (!allPhs.length) {
+    list.innerHTML = '<div class="no-ph">No placeholders found in document</div>';
+    return;
+  }
+
+  list.innerHTML = '';
+  allPhs.forEach(function(ph) {
+    var mapped = state.mappings[ph];
+    var item = document.createElement('div');
+    item.className = 'map-item';
+
+    var fieldLabel = mapped ? getFieldLabel(mapped) : '— not mapped —';
+
+    item.innerHTML =
+      '<span class="placeholder-tag' + (mapped ? ' mapped' : '') + '" title="' + escHtml(ph) + '">' + escHtml(ph) + '</span>' +
+      '<span style="font-size:12px;color:' + (mapped ? '#2e7d32' : '#999') + ';flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escHtml(fieldLabel) + '</span>' +
+      (mapped ? '<button class="del-btn" data-ph="' + escHtml(ph) + '">×</button>' : '');
+
+    if (mapped) {
+      item.querySelector('.del-btn').addEventListener('click', function() {
+        delete state.mappings[ph];
+        var container = document.getElementById('docContent');
+        container.querySelectorAll('.placeholder').forEach(function(el) {
+          if (el.dataset.ph === ph) el.classList.remove('mapped');
+        });
+        updateMapList();
+      });
+    }
+
+    // Click to select
+    item.querySelector('.placeholder-tag').addEventListener('click', function() {
+      var container = document.getElementById('docContent');
+      container.querySelectorAll('.placeholder').forEach(function(e) { e.classList.remove('selected'); });
+      var target = container.querySelector('.placeholder[data-ph="' + ph + '"]');
+      if (target) {
+        target.classList.add('selected');
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      selectPlaceholder(ph);
+    });
+
+    list.appendChild(item);
+  });
+}
+
+function getFieldLabel(fieldKey) {
+  var field = state.kommoFields.find(function(f) { return f.key === fieldKey; });
+  return field ? field.label : fieldKey;
+}
+
+// ─── Load Kommo fields ────────────────────────────────────────────────────────
+function loadKommoFields() {
+  // Load both lead and contact fields
+  return Promise.all([
+    fetch('https://' + KOMMO_SUBDOMAIN + '.kommo.com/api/v4/leads/custom_fields').then(function(r) { return r.json(); }),
+    fetch('https://' + KOMMO_SUBDOMAIN + '.kommo.com/api/v4/contacts/custom_fields').then(function(r) { return r.json(); })
+  ]).then(function(results) {
+    var fields = [];
+
+    // Standard fields
+    fields.push({ key: 'lead.id', label: 'Lead: ID', group: 'Lead (standard)' });
+    fields.push({ key: 'lead.name', label: 'Lead: Name', group: 'Lead (standard)' });
+    fields.push({ key: 'lead.price', label: 'Lead: Sale', group: 'Lead (standard)' });
+    fields.push({ key: 'contact.name', label: 'Contact: Name', group: 'Contact (standard)' });
+    fields.push({ key: 'contact.phone', label: 'Contact: Phone', group: 'Contact (standard)' });
+    fields.push({ key: 'contact.email', label: 'Contact: Email', group: 'Contact (standard)' });
+    fields.push({ key: 'current_date', label: 'Current Date', group: 'System' });
+    fields.push({ key: 'current_date_iso', label: 'Current Date (ISO)', group: 'System' });
+
+    // Lead custom fields
+    var leadCFs = (results[0]._embedded && results[0]._embedded.custom_fields) || [];
+    leadCFs.forEach(function(cf) {
+      fields.push({ key: 'lead.cf.' + cf.id, label: 'Lead: ' + cf.name, group: 'Lead (custom)' });
+    });
+
+    // Contact custom fields
+    var contactCFs = (results[1]._embedded && results[1]._embedded.custom_fields) || [];
+    contactCFs.forEach(function(cf) {
+      fields.push({ key: 'contact.cf.' + cf.id, label: 'Contact: ' + cf.name, group: 'Contact (custom)' });
+    });
+
+    state.kommoFields = fields;
+
+    // Populate select
+    var sel = document.getElementById('fieldSelect');
+    var groups = {};
+    fields.forEach(function(f) {
+      if (!groups[f.group]) groups[f.group] = [];
+      groups[f.group].push(f);
+    });
+
+    sel.innerHTML = '<option value="">— Don\'t replace —</option>';
+    Object.keys(groups).forEach(function(groupName) {
+      var og = document.createElement('optgroup');
+      og.label = groupName;
+      groups[groupName].forEach(function(f) {
+        var opt = document.createElement('option');
+        opt.value = f.key;
+        opt.textContent = f.label;
+        og.appendChild(opt);
+      });
+      sel.appendChild(og);
+    });
+  }).catch(function() {
+    document.getElementById('fieldSelect').innerHTML = '<option value="">Failed to load fields</option>';
+  });
+}
+
+// ─── Save ─────────────────────────────────────────────────────────────────────
+document.getElementById('btnSave').addEventListener('click', function() {
+  var result = {
+    type: 'docgen_mapping',
+    mappings: state.mappings
+  };
+  try { window.parent.postMessage(result, '*'); } catch(e) {}
+  try { window.opener.postMessage(result, '*'); } catch(e) {}
+
+  document.getElementById('btnSave').textContent = '✓ Saved';
+  setTimeout(function() { window.close(); }, 1000);
+});
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+function callScript(payload) {
+  payload.secret = SCRIPT_SECRET;
+  return fetch(APPS_SCRIPT_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  }).then(function(r) { return r.json(); });
+}
+
+function escHtml(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+</body>
+</html>
