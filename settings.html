@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DocGen Setup</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #fff; color: #333; }
+
+  .wizard { max-width: 700px; margin: 0 auto; padding: 24px; }
+
+  /* Steps indicator */
+  .steps { display: flex; align-items: center; margin-bottom: 32px; }
+  .step-dot {
+    width: 32px; height: 32px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 14px; flex-shrink: 0;
+    background: #e0e0e0; color: #999;
+  }
+  .step-dot.active { background: #2196f3; color: #fff; }
+  .step-dot.done { background: #4caf50; color: #fff; }
+  .step-line { flex: 1; height: 2px; background: #e0e0e0; margin: 0 8px; }
+  .step-line.done { background: #4caf50; }
+
+  h2 { font-size: 22px; font-weight: 700; margin-bottom: 6px; }
+  .subtitle { color: #666; font-size: 14px; margin-bottom: 20px; }
+
+  /* Drive browser */
+  .drive-browser { border: 1px solid #e0e0e0; border-radius: 8px; overflow: hidden; }
+  .drive-toolbar {
+    display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+    background: #f5f5f5; border-bottom: 1px solid #e0e0e0;
+  }
+  .drive-path {
+    flex: 1; padding: 6px 10px; border: 1px solid #d0d0d0; border-radius: 4px;
+    font-size: 13px; background: #fff;
+  }
+  .btn-search {
+    padding: 6px 12px; background: #fff; border: 1px solid #d0d0d0;
+    border-radius: 4px; cursor: pointer; font-size: 13px;
+  }
+  .drive-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 12px; padding: 16px;
+    min-height: 200px; max-height: 340px; overflow-y: auto;
+  }
+  .drive-item {
+    display: flex; flex-direction: column; align-items: center;
+    padding: 10px 8px; border-radius: 6px; cursor: pointer;
+    border: 2px solid transparent; transition: all 0.15s;
+    text-align: center;
+  }
+  .drive-item:hover { background: #f0f7ff; border-color: #bbdefb; }
+  .drive-item.selected { background: #e3f2fd; border-color: #2196f3; }
+  .drive-item img { width: 80px; height: 80px; object-fit: cover; border-radius: 4px; margin-bottom: 6px; }
+  .drive-item .folder-icon {
+    width: 80px; height: 80px; display: flex; align-items: center;
+    justify-content: center; font-size: 48px; margin-bottom: 6px;
+  }
+  .drive-item .item-name { font-size: 12px; word-break: break-word; line-height: 1.3; color: #333; }
+
+  .drive-loading { grid-column: 1/-1; text-align: center; padding: 40px; color: #999; }
+  .drive-error { grid-column: 1/-1; text-align: center; padding: 40px; color: #e53935; }
+
+  /* Step 3 - field selection */
+  .field-row { display: flex; flex-direction: column; gap: 6px; margin-bottom: 20px; }
+  .field-row label { font-size: 13px; font-weight: 600; color: #555; }
+  .field-row select, .field-row input {
+    padding: 8px 10px; border: 1px solid #d0d0d0; border-radius: 4px;
+    font-size: 14px; background: #fff;
+  }
+  .checkbox-row { display: flex; gap: 20px; margin-top: 4px; }
+  .checkbox-row label { display: flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
+
+  /* Buttons */
+  .btn-row { display: flex; gap: 10px; margin-top: 24px; }
+  .btn {
+    padding: 10px 24px; border-radius: 6px; font-size: 14px;
+    font-weight: 600; cursor: pointer; border: none; transition: background 0.15s;
+  }
+  .btn-primary { background: #2196f3; color: #fff; }
+  .btn-primary:hover { background: #1976d2; }
+  .btn-primary:disabled { background: #90caf9; cursor: not-allowed; }
+  .btn-secondary { background: #f5f5f5; color: #333; border: 1px solid #d0d0d0; }
+  .btn-secondary:hover { background: #e0e0e0; }
+
+  .selected-info {
+    margin-top: 12px; padding: 10px 14px; background: #f0f7ff;
+    border-radius: 6px; font-size: 13px; color: #1565c0;
+    display: none;
+  }
+  .selected-info.visible { display: block; }
+
+  /* Breadcrumb */
+  .breadcrumb { font-size: 12px; color: #888; margin-bottom: 8px; }
+  .breadcrumb span { cursor: pointer; color: #2196f3; }
+  .breadcrumb span:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="wizard">
+
+  <!-- Steps indicator -->
+  <div class="steps">
+    <div class="step-dot active" id="dot1">1</div>
+    <div class="step-line" id="line1"></div>
+    <div class="step-dot" id="dot2">2</div>
+    <div class="step-line" id="line2"></div>
+    <div class="step-dot" id="dot3">3</div>
+  </div>
+
+  <!-- Step 1: Pick template doc -->
+  <div id="step1">
+    <h2>Which document do you want to fill in?</h2>
+    <p class="subtitle">Select the doc you want to automatically fill in when the bot is triggered</p>
+
+    <div class="drive-browser">
+      <div class="drive-toolbar">
+        <span style="font-size:13px;font-weight:600;">Documents</span>
+        <div style="flex:1"></div>
+      </div>
+      <div class="breadcrumb" id="bc1" style="padding:8px 16px 0;">
+        <span data-folder-id="root">My Drive</span>
+      </div>
+      <div class="drive-grid" id="grid1">
+        <div class="drive-loading">Loading your Drive...</div>
+      </div>
+    </div>
+
+    <div class="selected-info" id="sel1"></div>
+
+    <div class="btn-row">
+      <button class="btn btn-primary" id="btn1Next" disabled>Select</button>
+      <button class="btn btn-secondary" onclick="window.close()">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Step 2: Pick destination folder -->
+  <div id="step2" style="display:none;">
+    <h2>Where should we save generated docs?</h2>
+    <p class="subtitle">Choose the folder where you want to save the documents you generate</p>
+
+    <div class="drive-browser">
+      <div class="drive-toolbar">
+        <span style="font-size:13px;font-weight:600;">Folders</span>
+        <div style="flex:1"></div>
+      </div>
+      <div class="breadcrumb" id="bc2" style="padding:8px 16px 0;">
+        <span data-folder-id="root">My Drive</span>
+      </div>
+      <div class="drive-grid" id="grid2">
+        <div class="drive-loading">Loading folders...</div>
+      </div>
+    </div>
+
+    <div class="selected-info" id="sel2"></div>
+
+    <div class="btn-row">
+      <button class="btn btn-primary" id="btn2Next" disabled>Select</button>
+      <button class="btn btn-secondary" id="btn2Back">Back</button>
+    </div>
+  </div>
+
+  <!-- Step 3: Pick URL field + output type -->
+  <div id="step3" style="display:none;">
+    <h2>Where do you want the link?</h2>
+    <p class="subtitle">Each time a doc is generated, we add its link to the Kommo field of your choice.</p>
+    <p class="subtitle">You can also choose your preferred output type: PDF or Google Docs file.</p>
+
+    <div class="field-row">
+      <label>Select field</label>
+      <select id="urlFieldSelect">
+        <option value="">Loading fields...</option>
+      </select>
+    </div>
+
+    <div class="checkbox-row">
+      <label><input type="checkbox" id="chkPdf"> PDF</label>
+      <label><input type="checkbox" id="chkGdoc" checked> Google Docs</label>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-primary" id="btn3Next">Next</button>
+      <button class="btn btn-secondary" id="btn3Back">Back</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ─── State ───────────────────────────────────────────────────────────────────
+var APPS_SCRIPT_URL = '';
+var SCRIPT_SECRET = '';
+var KOMMO_SUBDOMAIN = 'mainmrsharponline';
+
+var state = {
+  templateId: '',
+  templateName: '',
+  folderId: '',
+  folderName: '',
+  urlFieldId: '',
+  urlFieldName: '',
+  outputType: 'gdoc',
+  mappings: {},
+  step: 1
+};
+
+// Breadcrumb stacks
+var bc1Stack = [{ id: 'root', name: 'My Drive' }];
+var bc2Stack = [{ id: 'root', name: 'My Drive' }];
+
+// ─── Init ────────────────────────────────────────────────────────────────────
+window.addEventListener('load', function() {
+  // Get settings from parent widget (Kommo passes these)
+  // Fall back to reading from URL params for debugging
+  var urlParams = new URLSearchParams(window.location.search);
+  state.templateId = urlParams.get('template_id') || '';
+  state.folderId = urlParams.get('folder_id') || '';
+  state.urlFieldId = urlParams.get('url_field_id') || '';
+  state.outputType = urlParams.get('output_type') || 'gdoc';
+  try { state.mappings = JSON.parse(urlParams.get('mappings') || '{}'); } catch(e) {}
+
+  // Get Apps Script URL + secret from parent window or Kommo API
+  getWidgetSettings(function(settings) {
+    APPS_SCRIPT_URL = settings.apps_script_url || '';
+    SCRIPT_SECRET = settings.script_secret || '';
+    loadDrive('root', 'grid1', 'bc1', bc1Stack, true);
+  });
+});
+
+function getWidgetSettings(cb) {
+  // Try to get from parent window first
+  try {
+    if (window.parent && window.parent.DOCGEN_SETTINGS) {
+      return cb(window.parent.DOCGEN_SETTINGS);
+    }
+  } catch(e) {}
+
+  // Fetch from Kommo API
+  fetch('https://' + KOMMO_SUBDOMAIN + '.kommo.com/api/v4/account?with=widgets')
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      var widgets = data && data._embedded && data._embedded.widgets;
+      var widget = widgets && widgets.find(function(w) { return w.code === 'docgen'; });
+      cb((widget && widget.settings) || {});
+    })
+    .catch(function() { cb({}); });
+}
+
+// ─── Drive browser ───────────────────────────────────────────────────────────
+function loadDrive(folderId, gridId, bcId, bcStack, filesAllowed) {
+  var grid = document.getElementById(gridId);
+  grid.innerHTML = '<div class="drive-loading">Loading...</div>';
+
+  callScript({ action: 'listDrive', folderId: folderId })
+    .then(function(data) {
+      grid.innerHTML = '';
+      if (data.error) {
+        grid.innerHTML = '<div class="drive-error">Error: ' + data.error + '</div>';
+        return;
+      }
+
+      var items = data.items || [];
+      if (!filesAllowed) {
+        items = items.filter(function(i) { return i.type === 'folder'; });
+      }
+
+      if (!items.length) {
+        grid.innerHTML = '<div class="drive-loading" style="color:#999;">Empty folder</div>';
+        return;
+      }
+
+      items.forEach(function(item) {
+        var el = document.createElement('div');
+        el.className = 'drive-item';
+        el.dataset.id = item.id;
+        el.dataset.name = item.name;
+        el.dataset.type = item.type;
+
+        if (item.type === 'folder') {
+          el.innerHTML = '<div class="folder-icon">📁</div><div class="item-name">' + escHtml(item.name) + '</div>';
+          el.addEventListener('click', function() {
+            // Navigate into folder
+            bcStack.push({ id: item.id, name: item.name });
+            renderBreadcrumb(bcId, bcStack, gridId, filesAllowed);
+            loadDrive(item.id, gridId, bcId, bcStack, filesAllowed);
+          });
+        } else {
+          var img = item.thumbnailUrl
+            ? '<img src="' + item.thumbnailUrl + '" onerror="this.style.display=\'none\'">'
+            : '<div class="folder-icon">📄</div>';
+          el.innerHTML = img + '<div class="item-name">' + escHtml(item.name) + '</div>';
+          el.addEventListener('click', function() {
+            // Select file
+            grid.querySelectorAll('.drive-item').forEach(function(e) { e.classList.remove('selected'); });
+            el.classList.add('selected');
+
+            if (gridId === 'grid1') {
+              state.templateId = item.id;
+              state.templateName = item.name;
+              document.getElementById('sel1').textContent = '✓ Selected: ' + item.name;
+              document.getElementById('sel1').classList.add('visible');
+              document.getElementById('btn1Next').disabled = false;
+            }
+          });
+        }
+
+        grid.appendChild(el);
+      });
+
+      // If folder only mode, allow clicking folder to select it
+      if (!filesAllowed) {
+        // Add "Select this folder" option at top
+        var selRow = document.createElement('div');
+        selRow.style.cssText = 'grid-column:1/-1;padding:0 0 8px;';
+        selRow.innerHTML = '<button id="selFolderBtn" style="padding:6px 14px;background:#e3f2fd;border:1px solid #2196f3;border-radius:4px;cursor:pointer;font-size:13px;color:#1565c0;">✓ Select current folder: ' + escHtml(data.folderName) + '</button>';
+        grid.prepend(selRow);
+        document.getElementById('selFolderBtn').addEventListener('click', function() {
+          state.folderId = data.folderId;
+          state.folderName = data.folderName;
+          document.getElementById('sel2').textContent = '✓ Selected: ' + data.folderName;
+          document.getElementById('sel2').classList.add('visible');
+          document.getElementById('btn2Next').disabled = false;
+        });
+      }
+    })
+    .catch(function(err) {
+      grid.innerHTML = '<div class="drive-error">Failed to load Drive. Check Apps Script URL and secret.</div>';
+    });
+}
+
+function renderBreadcrumb(bcId, bcStack, gridId, filesAllowed) {
+  var bc = document.getElementById(bcId);
+  bc.innerHTML = bcStack.map(function(item, i) {
+    if (i === bcStack.length - 1) {
+      return '<span style="color:#333;cursor:default;">' + escHtml(item.name) + '</span>';
+    }
+    return '<span data-idx="' + i + '">' + escHtml(item.name) + '</span> › ';
+  }).join('');
+
+  bc.querySelectorAll('span[data-idx]').forEach(function(el) {
+    el.addEventListener('click', function() {
+      var idx = parseInt(el.dataset.idx);
+      bcStack.splice(idx + 1);
+      renderBreadcrumb(bcId, bcStack, gridId, filesAllowed);
+      loadDrive(bcStack[bcStack.length - 1].id, gridId, bcId, bcStack, filesAllowed);
+    });
+  });
+}
+
+// ─── Step navigation ─────────────────────────────────────────────────────────
+document.getElementById('btn1Next').addEventListener('click', function() {
+  goToStep(2);
+});
+
+document.getElementById('btn2Next').addEventListener('click', function() {
+  goToStep(3);
+});
+
+document.getElementById('btn2Back').addEventListener('click', function() {
+  goToStep(1);
+});
+
+document.getElementById('btn3Back').addEventListener('click', function() {
+  goToStep(2);
+});
+
+document.getElementById('btn3Next').addEventListener('click', function() {
+  var sel = document.getElementById('urlFieldSelect');
+  state.urlFieldId = sel.value;
+  state.urlFieldName = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : '';
+  state.outputType = document.getElementById('chkPdf').checked ? 'pdf' : 'gdoc';
+
+  // Send result back to parent (Kommo widget)
+  sendResultToParent();
+});
+
+function goToStep(n) {
+  document.getElementById('step1').style.display = n === 1 ? '' : 'none';
+  document.getElementById('step2').style.display = n === 2 ? '' : 'none';
+  document.getElementById('step3').style.display = n === 3 ? '' : 'none';
+
+  ['dot1','dot2','dot3'].forEach(function(id, i) {
+    var dot = document.getElementById(id);
+    dot.className = 'step-dot' + (i + 1 < n ? ' done' : i + 1 === n ? ' active' : '');
+  });
+  ['line1','line2'].forEach(function(id, i) {
+    document.getElementById(id).className = 'step-line' + (i + 1 < n ? ' done' : '');
+  });
+
+  if (n === 2 && !document.getElementById('grid2').children.length) {
+    loadDrive('root', 'grid2', 'bc2', bc2Stack, false);
+  }
+
+  if (n === 3) {
+    loadKommoFields();
+  }
+
+  state.step = n;
+}
+
+// ─── Load Kommo custom fields ─────────────────────────────────────────────────
+function loadKommoFields() {
+  var sel = document.getElementById('urlFieldSelect');
+  sel.innerHTML = '<option value="">Loading...</option>';
+
+  fetch('https://' + KOMMO_SUBDOMAIN + '.kommo.com/api/v4/leads/custom_fields')
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      var fields = (data._embedded && data._embedded.custom_fields) || [];
+      // Only show text/url type fields
+      var textFields = fields.filter(function(f) {
+        return ['text', 'url', 'textarea'].indexOf(f.type) !== -1;
+      });
+      sel.innerHTML = '<option value="">— Don\'t save URL —</option>';
+      textFields.forEach(function(f) {
+        var opt = document.createElement('option');
+        opt.value = f.id;
+        opt.textContent = f.name;
+        if (String(f.id) === String(state.urlFieldId)) opt.selected = true;
+        sel.appendChild(opt);
+      });
+    })
+    .catch(function() {
+      sel.innerHTML = '<option value="">Failed to load fields</option>';
+    });
+}
+
+// ─── Send result back to Kommo widget ────────────────────────────────────────
+function sendResultToParent() {
+  var result = {
+    type: 'docgen_settings',
+    template_id: state.templateId,
+    template_name: state.templateName,
+    folder_id: state.folderId,
+    folder_name: state.folderName,
+    url_field_id: state.urlFieldId,
+    url_field_name: state.urlFieldName,
+    output_type: state.outputType,
+    mappings: state.mappings
+  };
+
+  // Post to parent window
+  try {
+    window.parent.postMessage(result, '*');
+  } catch(e) {}
+
+  // Also try opener
+  try {
+    window.opener.postMessage(result, '*');
+  } catch(e) {}
+
+  // Show confirmation before closing
+  document.getElementById('step3').innerHTML =
+    '<h2 style="color:#4caf50;">✓ Saved!</h2>' +
+    '<p style="margin-top:12px;color:#666;">Template: <strong>' + escHtml(state.templateName) + '</strong></p>' +
+    '<p style="color:#666;">Folder: <strong>' + escHtml(state.folderName) + '</strong></p>' +
+    '<p style="color:#666;">Output: <strong>' + state.outputType.toUpperCase() + '</strong></p>' +
+    '<p style="margin-top:20px;color:#999;font-size:13px;">You can close this window. Now open the ⚙ mapping editor to bind placeholders to Kommo fields.</p>';
+
+  setTimeout(function() { window.close(); }, 3000);
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+function callScript(payload) {
+  if (!APPS_SCRIPT_URL) {
+    return Promise.reject(new Error('No Apps Script URL configured'));
+  }
+  payload.secret = SCRIPT_SECRET;
+  return fetch(APPS_SCRIPT_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  }).then(function(r) { return r.json(); });
+}
+
+function escHtml(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+</body>
+</html>
